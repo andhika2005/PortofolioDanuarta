@@ -326,3 +326,129 @@ document.querySelectorAll('[data-count]').forEach((el) => {
     if (p < 1) requestAnimationFrame(step);
   })(performance.now());
 });
+
+/* ============================================================
+   GESER KACA: tahan lalu geser elemen kaca ke mana saja
+   - Mouse: tekan lalu geser (klik biasa tetap jalan)
+   - Layar sentuh: tahan sebentar dulu, baru geser (scroll tetap normal)
+   ============================================================ */
+(function () {
+  const HOLD_MS = 280;      // lama tahan di layar sentuh
+  const MOVE_SLOP = 5;      // jarak minimum (px) sebelum mouse dianggap menggeser
+  const html = document.documentElement;
+
+  document.querySelectorAll('.glass, .status, .hero-typed').forEach((el) => {
+    el.classList.add('draggable');
+    /* cegah gambar/tautan ikut "terseret" bawaan browser */
+    el.addEventListener('dragstart', (e) => e.preventDefault());
+  });
+
+  const pos = new WeakMap();                    // posisi geser tiap elemen
+  const getPos = (el) => pos.get(el) || { x: 0, y: 0 };
+  let st = null;                                // state geser yang sedang berjalan
+  let swallowClick = false;
+
+  function coords(x, y, fixed) {
+    return fixed ? { x, y } : { x: x + scrollX, y: y + scrollY };
+  }
+
+  function begin() {
+    if (!st || st.active) return;
+    st.active = true;
+    clearTimeout(st.timer);
+    st.el.classList.add('dragging');
+    html.classList.add('is-dragging');
+    const sel = getSelection();
+    if (sel) sel.removeAllRanges();
+    st.scaleAnim = st.el.animate(
+      [{ scale: '1' }, { scale: '1.04' }],
+      { duration: 180, easing: 'ease-out', fill: 'forwards' }
+    );
+    if (st.touch && navigator.vibrate) navigator.vibrate(12);
+  }
+
+  function update() {
+    const c = coords(st.ex, st.ey, st.fixed);
+    const x = st.bx + c.x - st.sx;
+    const y = st.by + c.y - st.sy;
+    pos.set(st.el, { x, y });
+    st.el.style.setProperty('--dx', x + 'px');
+    st.el.style.setProperty('--dy', y + 'px');
+  }
+
+  addEventListener('pointerdown', (e) => {
+    if (st) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const el = e.target.closest && e.target.closest('.draggable');
+    if (!el) return;
+
+    const fixed = getComputedStyle(el).position === 'fixed';
+    const c = coords(e.clientX, e.clientY, fixed);
+    const p = getPos(el);
+    st = {
+      el, fixed, id: e.pointerId, touch: e.pointerType === 'touch',
+      sx: c.x, sy: c.y, bx: p.x, by: p.y,
+      cx: e.clientX, cy: e.clientY, ex: e.clientX, ey: e.clientY,
+      active: false, timer: null, scaleAnim: null
+    };
+    if (st.touch) st.timer = setTimeout(begin, HOLD_MS);
+  });
+
+  addEventListener('pointermove', (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    st.ex = Math.min(Math.max(e.clientX, 0), innerWidth);
+    st.ey = Math.min(Math.max(e.clientY, 0), innerHeight);
+
+    if (!st.active) {
+      const dist = Math.hypot(e.clientX - st.cx, e.clientY - st.cy);
+      if (st.touch) {
+        /* jari bergerak sebelum tahan selesai = user mau scroll */
+        if (dist > 10) { clearTimeout(st.timer); st = null; }
+        return;
+      }
+      if (dist < MOVE_SLOP) return;
+      begin();
+    }
+    update();
+  }, { passive: true });
+
+  function end(e) {
+    if (!st || e.pointerId !== st.id) return;
+    const s = st;
+    st = null;
+    clearTimeout(s.timer);
+    if (!s.active) return;
+
+    if (s.scaleAnim) s.scaleAnim.cancel();
+    s.el.classList.remove('dragging');
+    html.classList.remove('is-dragging');
+    /* lepas: kaca membal pelan ke ukuran normal */
+    s.el.animate(
+      [{ scale: '1.04' }, { scale: '1' }],
+      { duration: 340, easing: 'cubic-bezier(.3, 1.5, .5, 1)' }
+    );
+    /* jangan anggap sebagai klik (misal tidak sengaja membuka link) */
+    swallowClick = true;
+    setTimeout(() => { swallowClick = false; }, 80);
+  }
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
+
+  /* kalau halaman di-scroll saat menahan kaca, kaca ikut tertahan di kursor */
+  addEventListener('scroll', () => {
+    if (st && st.active && !st.fixed) update();
+  }, { passive: true });
+
+  /* layar sentuh: setelah tahan aktif, hentikan scroll bawaan */
+  addEventListener('touchmove', (e) => {
+    if (st && st.active) e.preventDefault();
+  }, { passive: false });
+
+  addEventListener('contextmenu', (e) => {
+    if (st && st.touch) e.preventDefault();
+  });
+
+  addEventListener('click', (e) => {
+    if (swallowClick) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+})();
