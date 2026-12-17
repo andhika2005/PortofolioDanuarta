@@ -28,6 +28,7 @@ nav.prepend(pill);
 
 let current = -1;
 let navLock = false;          // mengunci deteksi scroll saat scroll otomatis berjalan
+let pillDragging = false;     // true saat kaca penanda sedang dipegang
 let pillX = 0, pillW = 0;
 
 function placePill(i, animate) {
@@ -82,7 +83,7 @@ function setActive(i) {
 }
 
 function detectSection() {
-  if (navLock) return;
+  if (navLock || pillDragging) return;
   const probe = scrollY + innerHeight * 0.4;
   let idx = 0;
   sections.forEach((s, k) => {
@@ -327,89 +328,113 @@ document.querySelectorAll('[data-count]').forEach((el) => {
   })(performance.now());
 });
 
+
 /* ============================================================
-   GESER KACA: tahan lalu geser elemen kaca ke mana saja
-   - Mouse: tekan lalu geser (klik biasa tetap jalan)
+   GESER KACA PENANDA NAVBAR
+   Tahan kaca penanda menu aktif, geser ke menu lain, lepas:
+   kaca menempel ke menu terdekat dan halaman pindah ke section itu.
+   - Mouse: tekan lalu geser
    - Layar sentuh: tahan sebentar dulu, baru geser (scroll tetap normal)
    ============================================================ */
 (function () {
-  const HOLD_MS = 280;      // lama tahan di layar sentuh
-  const MOVE_SLOP = 5;      // jarak minimum (px) sebelum mouse dianggap menggeser
+  const HOLD_MS = 280;
+  const SLOP = 5;
   const html = document.documentElement;
-
-  document.querySelectorAll('.glass, .status, .hero-typed').forEach((el) => {
-    el.classList.add('draggable');
-    /* cegah gambar/tautan ikut "terseret" bawaan browser */
-    el.addEventListener('dragstart', (e) => e.preventDefault());
-  });
-
-  const pos = new WeakMap();                    // posisi geser tiap elemen
-  const getPos = (el) => pos.get(el) || { x: 0, y: 0 };
-  let st = null;                                // state geser yang sedang berjalan
+  let st = null;
   let swallowClick = false;
 
-  function coords(x, y, fixed) {
-    return fixed ? { x, y } : { x: x + scrollX, y: y + scrollY };
+  const navX = (clientX) => clientX - nav.getBoundingClientRect().left + nav.scrollLeft - nav.clientLeft;
+
+  function overPill(e) {
+    if (!pill.classList.contains('on')) return false;
+    const r = pill.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+  }
+
+  function nearest(centerX) {
+    let best = 0, bestD = Infinity;
+    links.forEach((a, k) => {
+      const d = Math.abs(a.offsetLeft + a.offsetWidth / 2 - centerX);
+      if (d < bestD) { bestD = d; best = k; }
+    });
+    return best;
+  }
+
+  function showActive(i) {
+    links.forEach((a, k) => a.classList.toggle('active', k === i));
   }
 
   function begin() {
     if (!st || st.active) return;
     st.active = true;
     clearTimeout(st.timer);
-    st.el.classList.add('dragging');
+    pillDragging = true;
+    pill.getAnimations().forEach((an) => an.cancel());
+    pill.classList.add('holding');
+    nav.classList.add('pill-held');
     html.classList.add('is-dragging');
     const sel = getSelection();
     if (sel) sel.removeAllRanges();
-    st.scaleAnim = st.el.animate(
-      [{ scale: '1' }, { scale: '1.04' }],
-      { duration: 180, easing: 'ease-out', fill: 'forwards' }
-    );
     if (st.touch && navigator.vibrate) navigator.vibrate(12);
   }
 
-  function update() {
-    const c = coords(st.ex, st.ey, st.fixed);
-    const x = st.bx + c.x - st.sx;
-    const y = st.by + c.y - st.sy;
-    pos.set(st.el, { x, y });
-    st.el.style.setProperty('--dx', x + 'px');
-    st.el.style.setProperty('--dy', y + 'px');
+  function move() {
+    const first = links[0], last = links[links.length - 1];
+    const minX = first.offsetLeft;
+    const maxLeftEdge = last.offsetLeft + last.offsetWidth;
+
+    let w = parseFloat(pill.style.width) || pillW;
+    let x = navX(st.ex) - st.grab;
+    x = Math.max(minX, Math.min(x, maxLeftEdge - w));
+
+    const k = nearest(x + w / 2);
+    const a = links[k];
+    st.near = k;
+    pill.style.width = a.offsetWidth + 'px';
+    pill.style.height = a.offsetHeight + 'px';
+    w = a.offsetWidth;
+    x = Math.max(minX, Math.min(x, maxLeftEdge - w));
+    pill.style.transform = 'translate3d(' + x + 'px,' + a.offsetTop + 'px,0)';
+    showActive(k);
   }
 
-  addEventListener('pointerdown', (e) => {
+  /* cegah tautan ikut "terseret" bawaan browser (itu membatalkan geseran) */
+  nav.addEventListener('dragstart', (e) => e.preventDefault());
+
+  nav.addEventListener('pointerdown', (e) => {
     if (st) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    const el = e.target.closest && e.target.closest('.draggable');
-    if (!el) return;
-
-    const fixed = getComputedStyle(el).position === 'fixed';
-    const c = coords(e.clientX, e.clientY, fixed);
-    const p = getPos(el);
+    if (!overPill(e)) return;
+    const pr = pill.getBoundingClientRect();
     st = {
-      el, fixed, id: e.pointerId, touch: e.pointerType === 'touch',
-      sx: c.x, sy: c.y, bx: p.x, by: p.y,
-      cx: e.clientX, cy: e.clientY, ex: e.clientX, ey: e.clientY,
-      active: false, timer: null, scaleAnim: null
+      id: e.pointerId, touch: e.pointerType === 'touch',
+      cx: e.clientX, cy: e.clientY, ex: e.clientX,
+      grab: navX(e.clientX) - (pr.left - nav.getBoundingClientRect().left + nav.scrollLeft - nav.clientLeft),
+      active: false, timer: null, near: Math.max(current, 0)
     };
     if (st.touch) st.timer = setTimeout(begin, HOLD_MS);
   });
 
+  /* kursor "grab" saat mouse berada di atas kaca penanda */
+  nav.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || st) return;
+    nav.classList.toggle('over-pill', overPill(e));
+  }, { passive: true });
+  nav.addEventListener('pointerleave', () => nav.classList.remove('over-pill'));
+
   addEventListener('pointermove', (e) => {
     if (!st || e.pointerId !== st.id) return;
-    st.ex = Math.min(Math.max(e.clientX, 0), innerWidth);
-    st.ey = Math.min(Math.max(e.clientY, 0), innerHeight);
-
+    st.ex = e.clientX;
     if (!st.active) {
       const dist = Math.hypot(e.clientX - st.cx, e.clientY - st.cy);
       if (st.touch) {
-        /* jari bergerak sebelum tahan selesai = user mau scroll */
         if (dist > 10) { clearTimeout(st.timer); st = null; }
         return;
       }
-      if (dist < MOVE_SLOP) return;
+      if (dist < SLOP) return;
       begin();
     }
-    update();
+    move();
   }, { passive: true });
 
   function end(e) {
@@ -419,35 +444,34 @@ document.querySelectorAll('[data-count]').forEach((el) => {
     clearTimeout(s.timer);
     if (!s.active) return;
 
-    if (s.scaleAnim) s.scaleAnim.cancel();
-    s.el.classList.remove('dragging');
+    pill.classList.remove('holding');
+    nav.classList.remove('pill-held', 'over-pill');
     html.classList.remove('is-dragging');
-    /* lepas: kaca membal pelan ke ukuran normal */
-    s.el.animate(
-      [{ scale: '1.04' }, { scale: '1' }],
-      { duration: 340, easing: 'cubic-bezier(.3, 1.5, .5, 1)' }
-    );
-    /* jangan anggap sebagai klik (misal tidak sengaja membuka link) */
+    pillDragging = false;
     swallowClick = true;
     setTimeout(() => { swallowClick = false; }, 80);
+
+    const k = s.near;
+    if (k !== current) {
+      /* pindah ke section tujuan, kaca meluncur dari posisi lepas ke menu itu */
+      smoothTo(sections[k].getBoundingClientRect().top + scrollY);
+      setActive(k);
+      history.replaceState(null, '', links[k].getAttribute('href'));
+    } else {
+      /* tetap di menu yang sama: kaca kembali ke tempatnya */
+      showActive(current);
+      placePill(current, true);
+    }
   }
   addEventListener('pointerup', end);
   addEventListener('pointercancel', end);
 
-  /* kalau halaman di-scroll saat menahan kaca, kaca ikut tertahan di kursor */
-  addEventListener('scroll', () => {
-    if (st && st.active && !st.fixed) update();
-  }, { passive: true });
-
-  /* layar sentuh: setelah tahan aktif, hentikan scroll bawaan */
   addEventListener('touchmove', (e) => {
     if (st && st.active) e.preventDefault();
   }, { passive: false });
-
   addEventListener('contextmenu', (e) => {
     if (st && st.touch) e.preventDefault();
   });
-
   addEventListener('click', (e) => {
     if (swallowClick) { e.preventDefault(); e.stopPropagation(); }
   }, true);

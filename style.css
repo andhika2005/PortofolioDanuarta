@@ -587,37 +587,22 @@ h2.reveal.in { translate: 0 0; }
   .glass { background: rgba(10, 18, 32, .92); }
 }
 
-/* ---------- Kaca yang bisa digeser ---------- */
-.draggable {
-  translate: var(--dx, 0px) var(--dy, 0px);
-  cursor: grab;
-  -webkit-touch-callout: none;
-}
-.btn.draggable, .nav a { cursor: pointer; }
-
-/* gabungkan geseran dengan translate bawaan elemen lain */
-.chip.draggable {
-  translate:
-    calc(var(--px, 0) * -28px + var(--dx, 0px))
-    calc(var(--py, 0) * -18px + var(--dy, 0px));
-}
-.reveal.draggable    { translate: var(--dx, 0px) calc(var(--dy, 0px) + 40px); }
-.reveal.in.draggable { translate: var(--dx, 0px) var(--dy, 0px); }
-
-/* saat sedang dipegang */
-.draggable.dragging {
-  z-index: 55;
-  transition: none !important;
-}
-.glass.dragging {
-  border-color: rgba(255,255,255,.32);
+/* ---------- Kaca penanda navbar yang bisa dipegang ---------- */
+.nav.over-pill a,
+.nav.pill-held a { cursor: grab; }
+.nav-glass.holding {
+  transition: width .22s ease, height .22s ease;
+  background: linear-gradient(135deg, rgba(255,255,255,.4), rgba(255,255,255,.14));
+  border-color: rgba(255,255,255,.4);
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.45),
-    inset 0 0 28px rgba(255,255,255,.07),
-    0 40px 90px rgba(0, 0, 0, .55),
-    0 0 0 1px rgba(110,231,183,.25);
+    inset 0 1px 0 rgba(255,255,255,.6),
+    inset 0 -1px 0 rgba(255,255,255,.12),
+    0 10px 30px rgba(0,0,0,.45),
+    0 0 0 1px rgba(110,231,183,.3);
+  scale: 1.07;
 }
-.glass.dragging::before { opacity: 1; }
+.nav-glass { transition: scale .25s cubic-bezier(.3, 1.5, .5, 1); }
+.nav-glass.holding { transition: width .22s ease, height .22s ease, scale .25s cubic-bezier(.3, 1.5, .5, 1); }
 
 html.is-dragging,
 html.is-dragging * {
@@ -625,8 +610,6 @@ html.is-dragging * {
   -webkit-user-select: none;
   user-select: none;
 }
-
-/* layar sentuh: tahan lama tidak memunculkan seleksi teks */
 @media (hover: none) {
-  .draggable { -webkit-user-select: none; user-select: none; }
+  .nav { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 }
