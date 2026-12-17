@@ -252,23 +252,45 @@ h2.reveal.in { translate: 0 0; }
 }
 @keyframes shimmer { to { background-position: -250% 0; } }
 
+/* Pill running text.
+   font-size: 0 di wadah menyembunyikan teks "" yang disisipkan script.js,
+   lalu ukuran font dikembalikan hanya di .typed-wrap. */
 .hero-typed {
-  display: inline-flex;
+  display: flex;
+  justify-content: center;
   align-items: center;
-  gap: 14px;
+  width: fit-content;
   margin: 24px auto 0;
-  padding: 10px 22px;
+  padding: 10px 30px;
   border-radius: 999px;
-  font-family: var(--font-mono);
-  font-size: 1.02rem;
+  font-size: 0;
+  line-height: 1;
+  text-align: center;
   color: var(--mint);
   background: rgba(4, 12, 26, .5);
   border: 1px solid rgba(110,231,183,.3);
   box-shadow: inset 0 0 24px rgba(110,231,183,.08), 0 10px 30px rgba(0,0,0,.25);
   animation: rise .9s .45s both;
 }
-.typed-wrap { display: inline-block; min-width: 16ch; text-align: center; }
-.hero-typed .live { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); animation: ping 2s ease-out infinite; }
+/* sembunyikan elemen tambahan (prompt, titik hijau) selain teks yang mengetik */
+.hero-typed > *:not(.typed-wrap),
+.hero-typed::before,
+.hero-typed::after,
+.hero-typed .live { display: none !important; }
+
+.typed-wrap {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 18ch;
+  font-family: var(--font-mono);
+  font-size: 1.02rem;
+  line-height: 1.4;
+  text-align: center;
+  white-space: nowrap;
+}
+.typed-wrap::before,
+.typed-wrap::after { content: none; }
 .caret {
   display: inline-block;
   width: .55em; height: 1.05em;
@@ -541,7 +563,8 @@ h2.reveal.in { translate: 0 0; }
   .tl-head { flex-wrap: wrap; }
   .logo { width: 52px; height: 52px; border-radius: 15px; }
   .logo-wide { width: 96px; }
-  .hero-typed { font-size: .92rem; padding: 9px 16px; gap: 10px; }
+  .hero-typed { padding: 9px 18px; }
+  .typed-wrap { font-size: .92rem; min-width: 16ch; }
   .hero-stats li { padding: 2px 18px; }
   .nav a { padding: 8px 12px; font-size: .84rem; }
 }

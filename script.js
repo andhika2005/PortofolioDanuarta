@@ -27,15 +27,42 @@ pill.className = 'nav-glass';
 nav.prepend(pill);
 
 let current = -1;
+let navLock = false;          // mengunci deteksi scroll saat scroll otomatis berjalan
+let pillX = 0, pillW = 0;
 
 function placePill(i, animate) {
   const a = links[i];
   if (!a) return;
-  pill.classList.toggle('anim', !!animate && !reduce);
-  pill.style.width = a.offsetWidth + 'px';
+
+  const toX = a.offsetLeft, toW = a.offsetWidth, y = a.offsetTop;
+
+  /* Posisi kaca saat ini (supaya tetap mulus kalau diklik di tengah animasi) */
+  let fromX = pillX, fromW = pillW;
+  if (animate) {
+    const pr = pill.getBoundingClientRect();
+    const nr = nav.getBoundingClientRect();
+    fromX = pr.left - nr.left + nav.scrollLeft - nav.clientLeft;
+    fromW = pr.width;
+  }
+
+  pill.getAnimations().forEach((an) => an.cancel());
   pill.style.height = a.offsetHeight + 'px';
-  pill.style.transform = 'translate3d(' + a.offsetLeft + 'px,' + a.offsetTop + 'px,0)';
+  pill.style.width = toW + 'px';
+  pill.style.transform = 'translate3d(' + toX + 'px,' + y + 'px,0)';
   pill.classList.add('on');
+
+  /* Efek swipe: kaca memanjang ke arah tujuan, lalu mengerut di menu baru */
+  if (animate && !reduce && pillW) {
+    const left = Math.min(fromX, toX);
+    const right = Math.max(fromX + fromW, toX + toW);
+    pill.animate([
+      { transform: 'translate3d(' + fromX + 'px,' + y + 'px,0)', width: fromW + 'px' },
+      { transform: 'translate3d(' + left + 'px,' + y + 'px,0)', width: (right - left) + 'px', offset: .45 },
+      { transform: 'translate3d(' + toX + 'px,' + y + 'px,0)', width: toW + 'px' }
+    ], { duration: 650, easing: 'cubic-bezier(.4, 0, .2, 1)' });
+  }
+
+  pillX = toX; pillW = toW;
 }
 
 function setActive(i) {
@@ -45,7 +72,6 @@ function setActive(i) {
   links.forEach((a, k) => a.classList.toggle('active', k === i));
   placePill(i, !first);
 
-  /* Di layar sempit, geser navbar supaya menu aktif tetap kelihatan */
   if (nav.scrollWidth > nav.clientWidth) {
     const a = links[i];
     nav.scrollTo({
@@ -56,17 +82,17 @@ function setActive(i) {
 }
 
 function detectSection() {
+  if (navLock) return;
   const probe = scrollY + innerHeight * 0.4;
   let idx = 0;
   sections.forEach((s, k) => {
     if (s && s.getBoundingClientRect().top + scrollY <= probe) idx = k;
   });
-  /* Mentok di bawah: paksa menu terakhir (Kontak) aktif */
   if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) idx = sections.length - 1;
   setActive(idx);
 }
 
-/* Progress bar + deteksi section, dibatasi satu kali per frame supaya ringan */
+/* Progress bar + deteksi section (tetap sama) */
 const bar = document.querySelector('.progress');
 let ticking = false;
 
@@ -77,7 +103,6 @@ function frameUpdate() {
   if (bar) bar.style.transform = 'scaleX(' + (max > 0 ? scrollY / max : 0) + ')';
   detectSection();
 }
-
 function onScroll() {
   if (ticking) return;
   ticking = true;
@@ -88,17 +113,17 @@ addEventListener('scroll', onScroll, { passive: true });
 addEventListener('resize', () => { placePill(Math.max(current, 0), false); onScroll(); });
 addEventListener('load', () => { placePill(Math.max(current, 0), false); onScroll(); });
 if (document.fonts && document.fonts.ready) {
-  /* Lebar menu berubah setelah font selesai dimuat, jadi kaca dipasang ulang */
   document.fonts.ready.then(() => placePill(Math.max(current, 0), false));
 }
 frameUpdate();
 
-/* Scroll halus dengan easing ketika menu / tombol diklik */
+/* Scroll halus */
 let scrollRaf = null;
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 function cancelScroll() {
   if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = null; }
+  if (navLock) { navLock = false; onScroll(); }
 }
 ['wheel', 'touchstart', 'keydown'].forEach((ev) =>
   addEventListener(ev, cancelScroll, { passive: true })
@@ -113,13 +138,20 @@ function smoothTo(targetY) {
   if (Math.abs(dist) < 2) return;
   if (reduce) { scrollTo({ top: targetY, behavior: 'instant' }); return; }
 
+  navLock = true;
   const dur = Math.min(1300, Math.max(700, Math.abs(dist) * 0.5));
   let t0 = null;
   const step = (ts) => {
     if (t0 === null) t0 = ts;
     const p = Math.min((ts - t0) / dur, 1);
     scrollTo({ top: startY + dist * easeInOutCubic(p), behavior: 'instant' });
-    scrollRaf = p < 1 ? requestAnimationFrame(step) : null;
+    if (p < 1) {
+      scrollRaf = requestAnimationFrame(step);
+    } else {
+      scrollRaf = null;
+      navLock = false;
+      onScroll();
+    }
   };
   scrollRaf = requestAnimationFrame(step);
 }
@@ -132,6 +164,9 @@ document.querySelectorAll('a[href^="#"]').forEach((a) => {
   a.addEventListener('click', (e) => {
     e.preventDefault();
     smoothTo(target.getBoundingClientRect().top + scrollY);
+    /* Kaca langsung meluncur ke menu tujuan, tidak menunggu scroll selesai */
+    const idx = sections.indexOf(target);
+    if (idx >= 0) setActive(idx);
     history.replaceState(null, '', id);
   });
 });
