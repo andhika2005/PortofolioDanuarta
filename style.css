@@ -613,3 +613,14 @@ html.is-dragging * {
 @media (hover: none) {
   .nav { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 }
+
+
+/* ---------- Navbar dikunci: tidak bisa bergeser sama sekali ---------- */
+.nav,
+.nav.draggable,
+.nav.dragging {
+  translate: none !important;
+  scale: none !important;
+  rotate: none !important;
+  cursor: default;
+}

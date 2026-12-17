@@ -337,6 +337,11 @@ document.querySelectorAll('[data-count]').forEach((el) => {
    - Layar sentuh: tahan sebentar dulu, baru geser (scroll tetap normal)
    ============================================================ */
 (function () {
+  /* navbar sendiri tidak pernah boleh bergeser, hanya kaca penandanya */
+  nav.classList.remove('draggable', 'dragging');
+  nav.style.removeProperty('--dx');
+  nav.style.removeProperty('--dy');
+
   const HOLD_MS = 280;
   const SLOP = 5;
   const html = document.documentElement;
